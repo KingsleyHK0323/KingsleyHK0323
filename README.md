@@ -40,8 +40,11 @@ Software developer focused on system utilities, runtime game modifications, netw
 #### AI Agent Skills
 | Project | Description | Tech Stack |
 | :--- | :--- | :--- |
-| **[AI-Skill-GitHub_README_HTML_Architect](https://github.com/KingsleyHK0323/KingsleyHK0323/tree/AI-Skill-GitHub_README_HTML_Architect)** | Custom agent skill module for generating structured, web-grade GitHub `README.md` layouts using sanitized HTML grids and collapsible blocks. | `Markdown` `HTML` `SKILL.md` |
-| **[AI-Skill-Project_Status_Briefing](https://github.com/KingsleyHK0323/KingsleyHK0323/tree/AI-Skill-Project_Status_Briefing)** | Custom agent skill module for transforming raw development notes and fragmented updates into risk-weighted executive briefings. | `Markdown` `SKILL.md` |
+| **[AI_GitHub_README_HTML_Architect](https://github.com/KingsleyHK0323/AI_GitHub_README_HTML_Architect)** | Custom agent skill module for generating structured, web-grade GitHub `README.md` layouts using sanitized HTML grids and collapsible blocks. | `Markdown` `HTML` `SKILL.md` |
+| **[AI_Project_Status_Briefing](https://github.com/KingsleyHK0323/AI_Project_Status_Briefing)** | Custom agent skill module for transforming raw development notes and fragmented updates into risk-weighted executive briefings. | `Markdown` `SKILL.md` |
+| **[AI_Automating_Github_Repositories](https://github.com/KingsleyHK0323/AI_Automating_Github_Repositories)** | Automation workflow and agent skill for streamlining GitHub repository creation, structure, and maintenance. | `Markdown` `GitHub CLI` `SKILL.md` |
+| **[AI_Project_Security](https://github.com/KingsleyHK0323/AI_Project_Security)** | Security-focused guidelines and checks for protecting project files, boundaries, and sensitive data during AI workflows. | `Markdown` `Security` `SKILL.md` |
+| **[AI_Dont_Talk_Shit](https://github.com/KingsleyHK0323/AI_Dont_Talk_Shit)** | Prompt and behavioral constraint module enforcing factual accuracy, conciseness, and strict avoidance of fabrication. | `Markdown` `Prompting` `SKILL.md` |
 
 #### Tools & Utilities
 | Project | Description | Tech Stack |
