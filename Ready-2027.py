@@ -17,7 +17,7 @@ from typing import Any, Callable
 W = 38  # Inner width (40 columns total with borders)
 H = 14  # Inner animation canvas height
 FRAME_W = W + 2  # 40 columns
-FRAME_H = H + 8  # top + header + sep + H + sep + subtitle + status + bottom + hint = 22 rows
+FRAME_H = H + 4  # top + 14 canvas + bottom + 1 blank + 1 caption = 18 rows
 
 RGB = tuple[int, int, int]
 
@@ -31,6 +31,7 @@ ANSI16 = {
     "magenta": "\033[95m",
     "red": "\033[91m",
     "white": "\033[97m",
+    "blue": "\033[94m",
     "bold_cyan": "\033[1;96m",
     "bold_yellow": "\033[1;93m",
     "bold_green": "\033[1;92m",
@@ -40,13 +41,14 @@ ANSI16 = {
 }
 
 TRUECOLOR_TOKENS: dict[str, tuple[RGB, bool]] = {
-    "dim": ((132, 146, 170), False),
+    "dim": ((124, 138, 164), False),
     "cyan": ((80, 212, 238), False),
     "yellow": ((250, 212, 96), False),
     "green": ((104, 224, 150), False),
     "magenta": ((230, 128, 240), False),
     "red": ((248, 108, 104), False),
     "white": ((228, 234, 244), False),
+    "blue": ((90, 156, 248), False),
     "bold_cyan": ((96, 232, 255), True),
     "bold_yellow": ((255, 228, 108), True),
     "bold_green": ((118, 244, 164), True),
@@ -180,8 +182,9 @@ class ThemeConfig:
     rocket_tip: RGB
     rocket_year: RGB
     window_glow: tuple[RGB, RGB]
-    welcome_template: str
-    clocks: tuple[str, ...]
+    earth_ocean: tuple[RGB, RGB]
+    earth_land: tuple[RGB, RGB]
+    lunar_shade: tuple[RGB, RGB]
     beats: dict[str, tuple[tuple[int, str], ...]]
     closing_loop_beats: tuple[tuple[int, str], ...]
     buildings: tuple[BuildingSpec, ...]
@@ -199,8 +202,9 @@ class ThemeConfig:
             "rocket_tip": list(self.rocket_tip),
             "rocket_year": list(self.rocket_year),
             "window_glow": [list(self.window_glow[0]), list(self.window_glow[1])],
-            "welcome_template": self.welcome_template,
-            "clocks": list(self.clocks),
+            "earth_ocean": [list(self.earth_ocean[0]), list(self.earth_ocean[1])],
+            "earth_land": [list(self.earth_land[0]), list(self.earth_land[1])],
+            "lunar_shade": [list(self.lunar_shade[0]), list(self.lunar_shade[1])],
             "beats": {k: [[f, txt] for f, txt in v] for k, v in self.beats.items()},
             "closing_loop_beats": [[f, txt] for f, txt in self.closing_loop_beats],
             "buildings": [b.to_dict() for b in self.buildings],
@@ -213,30 +217,42 @@ def _rgb(val: Any, fallback: RGB) -> RGB:
     return fallback
 
 
+def _rgb_pair(val: Any, fallback: tuple[RGB, RGB]) -> tuple[RGB, RGB]:
+    if isinstance(val, list) and len(val) == 2:
+        return (_rgb(val[0], fallback[0]), _rgb(val[1], fallback[1]))
+    return fallback
+
+
 def _parse_beats(raw: Any, fallback: tuple[tuple[int, str], ...]) -> tuple[tuple[int, str], ...]:
     if not isinstance(raw, list) or not raw:
         return fallback
-    parsed = sorted((int(item[0]), str(item[1])) for item in raw if isinstance(item, (list, tuple)) and len(item) == 2)
+    parsed = sorted(
+        (int(item[0]), str(item[1]))
+        for item in raw
+        if isinstance(item, (list, tuple)) and len(item) == 2
+    )
     return tuple(parsed) if parsed else fallback
+
+
+def _upgrade_scene_pairs(raw: Any, base: tuple[tuple[RGB, RGB], ...]) -> tuple[tuple[RGB, RGB], ...]:
+    """Accept 6-scene lists or legacy 5-scene lists while keeping default Moon colors."""
+    if not isinstance(raw, list) or len(raw) not in (5, 6):
+        return base
+    if len(raw) == 6:
+        return tuple((_rgb(pair[0], base[i][0]), _rgb(pair[1], base[i][1])) for i, pair in enumerate(raw))
+    return (
+        (_rgb(raw[0][0], base[0][0]), _rgb(raw[0][1], base[0][1])),
+        (_rgb(raw[1][0], base[1][0]), _rgb(raw[1][1], base[1][1])),
+        (_rgb(raw[2][0], base[2][0]), _rgb(raw[2][1], base[2][1])),
+        (_rgb(raw[3][0], base[3][0]), _rgb(raw[3][1], base[3][1])),
+        base[4],
+        (_rgb(raw[4][0], base[5][0]), _rgb(raw[4][1], base[5][1])),
+    )
 
 
 def apply_theme_overrides(base: ThemeConfig, data: dict[str, Any]) -> ThemeConfig:
     if not isinstance(data, dict):
-        raise ValueError("JSON 設定檔最外層必須是物件 ({...})")
-
-    scene_borders = base.scene_borders
-    if isinstance(data.get("scene_borders"), list) and len(data["scene_borders"]) == 5:
-        scene_borders = tuple(
-            (_rgb(pair[0], base.scene_borders[i][0]), _rgb(pair[1], base.scene_borders[i][1]))
-            for i, pair in enumerate(data["scene_borders"])
-        )
-
-    scene_sky = base.scene_sky
-    if isinstance(data.get("scene_sky"), list) and len(data["scene_sky"]) == 5:
-        scene_sky = tuple(
-            (_rgb(pair[0], base.scene_sky[i][0]), _rgb(pair[1], base.scene_sky[i][1]))
-            for i, pair in enumerate(data["scene_sky"])
-        )
+        raise ValueError("JSON root must be an object ({...})")
 
     digit_gradient = base.digit_gradient
     if isinstance(data.get("digit_gradient"), list) and data["digit_gradient"]:
@@ -246,21 +262,9 @@ def apply_theme_overrides(base: ThemeConfig, data: dict[str, Any]) -> ThemeConfi
     if isinstance(data.get("fire_palette_rgb"), list) and data["fire_palette_rgb"]:
         fire_palette = tuple(_rgb(c, (255, 224, 102)) for c in data["fire_palette_rgb"])
 
-    spark_colors = base.spark_colors
-    if isinstance(data.get("spark_colors"), list) and len(data["spark_colors"]) == 2:
-        spark_colors = (_rgb(data["spark_colors"][0], base.spark_colors[0]), _rgb(data["spark_colors"][1], base.spark_colors[1]))
-
-    window_glow = base.window_glow
-    if isinstance(data.get("window_glow"), list) and len(data["window_glow"]) == 2:
-        window_glow = (_rgb(data["window_glow"][0], base.window_glow[0]), _rgb(data["window_glow"][1], base.window_glow[1]))
-
-    clocks = base.clocks
-    if isinstance(data.get("clocks"), list) and data["clocks"]:
-        clocks = tuple(str(c)[:5] for c in data["clocks"])
-
     beats = dict(base.beats)
     if isinstance(data.get("beats"), dict):
-        for key in ("desk", "walk", "liftoff", "crossing", "arrival"):
+        for key in ("desk", "walk", "liftoff", "crossing", "moon", "arrival"):
             if key in data["beats"]:
                 beats[key] = _parse_beats(data["beats"][key], base.beats[key])
 
@@ -272,16 +276,17 @@ def apply_theme_overrides(base: ThemeConfig, data: dict[str, Any]) -> ThemeConfi
         name=str(data.get("name", base.name)),
         border_start=_rgb(data.get("border_start"), base.border_start),
         border_end=_rgb(data.get("border_end"), base.border_end),
-        scene_borders=scene_borders,
-        scene_sky=scene_sky,
+        scene_borders=_upgrade_scene_pairs(data.get("scene_borders"), base.scene_borders),
+        scene_sky=_upgrade_scene_pairs(data.get("scene_sky"), base.scene_sky),
         digit_gradient=digit_gradient,
         fire_palette_rgb=fire_palette,
-        spark_colors=spark_colors,
+        spark_colors=_rgb_pair(data.get("spark_colors"), base.spark_colors),
         rocket_tip=_rgb(data.get("rocket_tip"), base.rocket_tip),
         rocket_year=_rgb(data.get("rocket_year"), base.rocket_year),
-        window_glow=window_glow,
-        welcome_template=str(data.get("welcome_template", base.welcome_template)),
-        clocks=clocks,
+        window_glow=_rgb_pair(data.get("window_glow"), base.window_glow),
+        earth_ocean=_rgb_pair(data.get("earth_ocean"), base.earth_ocean),
+        earth_land=_rgb_pair(data.get("earth_land"), base.earth_land),
+        lunar_shade=_rgb_pair(data.get("lunar_shade"), base.lunar_shade),
         beats=beats,
         closing_loop_beats=_parse_beats(data.get("closing_loop_beats"), base.closing_loop_beats),
         buildings=buildings,
@@ -290,40 +295,49 @@ def apply_theme_overrides(base: ThemeConfig, data: dict[str, Any]) -> ThemeConfi
 
 DEFAULT_BEATS: dict[str, tuple[tuple[int, str], ...]] = {
     "desk": (
-        (0, "Dec 31, {prev_year}. One quiet hour left."),
-        (16, "Sorting what the year taught."),
-        (32, "Set down the extra weight."),
-        (48, "Keep the one bright spark."),
+        (0, "The last night of {prev_year}."),
+        (18, "Put down what no longer fits."),
+        (36, "Keep only what kept you warm."),
+        (54, "Outside, the moon waits."),
     ),
     "walk": (
-        (0, "The road past {prev_year} is quiet."),
-        (22, "A cold wind tests the spark."),
-        (40, "Shield the light. Keep moving."),
-        (58, "Hatch closed. Cabin light on."),
+        (0, "Every step leaves {prev_year} behind."),
+        (22, "The wind tries to put it out."),
+        (40, "Hold it close. Walk on."),
+        (58, "One light, safely inside."),
     ),
     "liftoff": (
-        (0, "3... thank what carried you here."),
-        (11, "2... leave the noise on the pad."),
-        (22, "1... keep the bright spark close."),
-        (33, "Release. Up into the quiet dark."),
+        (0, "Three. Breathe in."),
+        (11, "Two. Let the noise fall away."),
+        (22, "One."),
+        (33, ""),
+        (42, "Up, past the last cloud."),
     ),
     "crossing": (
-        (0, "Leaving {prev_year} behind..."),
-        (26, "Engines off. A quiet pause."),
-        (39, "Between what was and what's next."),
-        (52, "Ahead: the first light of {target_year}."),
+        (0, "Far above the noise..."),
+        (26, "Engines quiet."),
+        (40, "Just stars, and room to breathe."),
+        (56, "The moon pulls close."),
+    ),
+    "moon": (
+        (0, "All alone on the moon."),
+        (24, ""),
+        (36, "No sound. Just a turning world."),
+        (64, ""),
+        (76, "Everyone you love fits right there."),
+        (100, "Send one small light back home."),
     ),
     "arrival": (
-        (0, "One small spark lights the sky."),
-        (15, "Every quiet step brought you here."),
-        (37, "A fresh blank page opens wide."),
-        (58, "Carry what matters. Begin again."),
+        (0, "Down on Earth, someone looks up."),
+        (22, "One by one, the windows wake."),
+        (46, "A brand new year begins."),
+        (68, "Begin gently."),
     ),
 }
 
 DEFAULT_CLOSING_BEATS: tuple[tuple[int, str], ...] = (
-    (0, "Carry what matters. Begin again."),
-    (34, "A fresh blank page opens wide."),
+    (0, "Begin gently."),
+    (36, "Carry only what matters."),
 )
 
 # Relative window offsets: (dx from building.x, dy from roof_y)
@@ -342,18 +356,20 @@ THEMES: dict[str, ThemeConfig] = {
         border_start=(56, 189, 248),
         border_end=(250, 204, 21),
         scene_borders=(
-            ((72, 149, 239), (120, 212, 245)),
-            ((96, 165, 250), (192, 132, 252)),
-            ((251, 146, 60), (250, 204, 21)),
-            ((56, 189, 248), (167, 139, 250)),
+            ((58, 92, 148), (112, 152, 202)),
+            ((68, 114, 184), (156, 128, 212)),
+            ((234, 134, 62), (248, 202, 84)),
+            ((52, 144, 204), (138, 124, 218)),
+            ((94, 112, 146), (176, 198, 224)),
             ((56, 189, 248), (251, 191, 36)),
         ),
         scene_sky=(
-            ((6, 10, 24), (14, 20, 38)),
-            ((6, 12, 28), (16, 24, 44)),
-            ((8, 12, 28), (34, 20, 22)),
-            ((3, 6, 18), (10, 14, 34)),
-            ((10, 14, 34), (42, 26, 48)),
+            ((6, 10, 22), (16, 22, 38)),
+            ((6, 12, 26), (16, 24, 44)),
+            ((8, 12, 26), (34, 20, 22)),
+            ((3, 6, 16), (10, 14, 30)),
+            ((2, 4, 10), (7, 11, 22)),
+            ((10, 14, 32), (38, 26, 46)),
         ),
         digit_gradient=(
             (254, 240, 138),
@@ -372,8 +388,9 @@ THEMES: dict[str, ThemeConfig] = {
         rocket_tip=(248, 113, 113),
         rocket_year=(103, 232, 249),
         window_glow=((255, 238, 150), (251, 182, 58)),
-        welcome_template="*  WELCOME TO {target_year}  *",
-        clocks=("23:55", "23:56", "23:57", "23:58"),
+        earth_ocean=((18, 56, 128), (78, 186, 252)),
+        earth_land=((46, 108, 72), (138, 204, 126)),
+        lunar_shade=((88, 98, 118), (186, 196, 214)),
         beats=DEFAULT_BEATS,
         closing_loop_beats=DEFAULT_CLOSING_BEATS,
         buildings=DEFAULT_BUILDINGS,
@@ -383,18 +400,20 @@ THEMES: dict[str, ThemeConfig] = {
         border_start=(244, 114, 182),
         border_end=(251, 191, 36),
         scene_borders=(
-            ((167, 139, 250), (244, 114, 182)),
-            ((129, 140, 248), (251, 146, 60)),
+            ((120, 96, 168), (210, 118, 168)),
+            ((112, 124, 204), (228, 140, 88)),
             ((249, 115, 22), (253, 224, 71)),
-            ((192, 132, 252), (251, 191, 36)),
+            ((164, 118, 214), (246, 178, 84)),
+            ((118, 112, 148), (208, 196, 214)),
             ((244, 114, 182), (253, 224, 71)),
         ),
         scene_sky=(
-            ((14, 10, 28), (34, 18, 36)),
-            ((16, 12, 32), (38, 22, 38)),
-            ((18, 12, 30), (50, 24, 22)),
-            ((10, 8, 24), (26, 16, 36)),
-            ((20, 14, 38), (62, 32, 42)),
+            ((14, 10, 26), (34, 18, 34)),
+            ((16, 12, 30), (38, 22, 36)),
+            ((18, 12, 28), (48, 24, 22)),
+            ((8, 8, 22), (24, 14, 34)),
+            ((4, 4, 12), (12, 10, 24)),
+            ((20, 14, 36), (62, 32, 42)),
         ),
         digit_gradient=(
             (253, 224, 71),
@@ -413,8 +432,9 @@ THEMES: dict[str, ThemeConfig] = {
         rocket_tip=(244, 114, 182),
         rocket_year=(253, 224, 71),
         window_glow=((255, 228, 140), (251, 146, 60)),
-        welcome_template="*  FIRST LIGHT: {target_year}  *",
-        clocks=("23:55", "23:56", "23:57", "23:58"),
+        earth_ocean=((24, 62, 138), (92, 194, 250)),
+        earth_land=((56, 112, 76), (168, 206, 124)),
+        lunar_shade=((102, 98, 116), (206, 196, 208)),
         beats=DEFAULT_BEATS,
         closing_loop_beats=DEFAULT_CLOSING_BEATS,
         buildings=(
@@ -431,10 +451,11 @@ THEMES: dict[str, ThemeConfig] = {
         border_start=(34, 211, 238),
         border_end=(232, 121, 249),
         scene_borders=(
-            ((34, 211, 238), (129, 140, 248)),
-            ((34, 211, 238), (232, 121, 249)),
+            ((34, 188, 216), (112, 124, 224)),
+            ((34, 211, 238), (212, 118, 236)),
             ((52, 211, 153), (34, 211, 238)),
-            ((129, 140, 248), (232, 121, 249)),
+            ((112, 132, 238), (218, 118, 244)),
+            ((78, 118, 158), (156, 212, 236)),
             ((34, 211, 238), (163, 230, 53)),
         ),
         scene_sky=(
@@ -442,6 +463,7 @@ THEMES: dict[str, ThemeConfig] = {
             ((4, 12, 24), (16, 12, 36)),
             ((4, 14, 22), (24, 14, 34)),
             ((3, 8, 18), (14, 8, 30)),
+            ((2, 6, 14), (8, 12, 24)),
             ((6, 14, 26), (26, 12, 38)),
         ),
         digit_gradient=(
@@ -461,8 +483,9 @@ THEMES: dict[str, ThemeConfig] = {
         rocket_tip=(232, 121, 249),
         rocket_year=(163, 230, 53),
         window_glow=((34, 211, 238), (232, 121, 249)),
-        welcome_template=">> ENTERING {target_year} <<",
-        clocks=("23:55", "23:56", "23:57", "23:58"),
+        earth_ocean=((12, 66, 138), (56, 224, 248)),
+        earth_land=((42, 122, 88), (163, 230, 124)),
+        lunar_shade=((72, 96, 122), (168, 198, 222)),
         beats=DEFAULT_BEATS,
         closing_loop_beats=DEFAULT_CLOSING_BEATS,
         buildings=(
@@ -490,10 +513,9 @@ class AppContext:
     target_yy: str
     prev_yy: str
     tzinfo: datetime.tzinfo
-    tz_label: str
-    start_dt: datetime.datetime
     target_dt: datetime.datetime
     speed: float
+    show_captions: bool
     rocket_rows: tuple[str, ...]
 
 
@@ -504,30 +526,11 @@ class TermState:
         self.first_draw = True
 
 
-def format_offset(offset: datetime.timedelta | None) -> str:
-    if offset is None:
-        return "UTC"
-    total_min = int(round(offset.total_seconds() / 60))
-    sign = "+" if total_min >= 0 else "-"
-    total_min = abs(total_min)
-    hh, mm = divmod(total_min, 60)
-    return f"UTC{sign}{hh:02d}" if mm == 0 else f"UTC{sign}{hh:02d}:{mm:02d}"
-
-
-def short_tz_label(name: str, offset: datetime.timedelta | None) -> str:
-    cleaned = (name or "").strip()
-    if cleaned and len(cleaned) <= 6 and " " not in cleaned:
-        return cleaned
-    return format_offset(offset)
-
-
-def parse_tz(tz_arg: str) -> tuple[datetime.tzinfo, str]:
+def parse_tz(tz_arg: str) -> datetime.tzinfo:
     raw = (tz_arg or "auto").strip()
     if raw.lower() == "auto":
         local_now = datetime.datetime.now().astimezone()
-        tzinfo = local_now.tzinfo or datetime.timezone.utc
-        label = local_now.tzname() or format_offset(local_now.utcoffset())
-        return tzinfo, short_tz_label(label, local_now.utcoffset())
+        return local_now.tzinfo or datetime.timezone.utc
 
     m = re.fullmatch(r"(?:UTC|GMT)?([+-])(\d{1,2})(?::?(\d{2}))?", raw, flags=re.IGNORECASE)
     if m:
@@ -535,23 +538,19 @@ def parse_tz(tz_arg: str) -> tuple[datetime.tzinfo, str]:
         hours = int(m.group(2))
         minutes = int(m.group(3) or "0")
         if hours <= 23 and minutes <= 59:
-            offset = datetime.timedelta(hours=hours, minutes=minutes) * sign
-            return datetime.timezone(offset), format_offset(offset)
-        raise ValueError(f"無效的時區偏移量：{tz_arg}")
+            return datetime.timezone(datetime.timedelta(hours=hours, minutes=minutes) * sign)
+        raise ValueError(f"Invalid timezone offset: {tz_arg}")
 
     if raw.upper() in ("UTC", "GMT", "Z"):
-        return datetime.timezone.utc, "UTC"
+        return datetime.timezone.utc
 
     try:
         from zoneinfo import ZoneInfo
 
-        tzinfo = ZoneInfo(raw)
-        now_in_tz = datetime.datetime.now(tz=tzinfo)
-        label = now_in_tz.tzname() or format_offset(now_in_tz.utcoffset())
-        return tzinfo, short_tz_label(label, now_in_tz.utcoffset())
+        return ZoneInfo(raw)
     except Exception as exc:
         raise ValueError(
-            f"無法辨識時區 '{tz_arg}'（請改用 +08:00、UTC，或安裝 tzdata 後使用 Asia/Hong_Kong）：{exc}"
+            f"Unknown timezone '{tz_arg}' (try +08:00, UTC, or install tzdata for IANA names): {exc}"
         ) from exc
 
 
@@ -625,11 +624,22 @@ def draw_big(
         cursor += 5 + gap
 
 
-def draw_spark(grid: list[list[tuple[str, str]]], x: int, y: int, tick: int, ctx: AppContext, bright: bool = True) -> None:
+def draw_spark(
+    grid: list[list[tuple[str, str]]],
+    x: int,
+    y: int,
+    tick: int,
+    ctx: AppContext,
+    bright: bool = True,
+) -> None:
     c_core, c_pulse = ctx.theme.spark_colors
     if bright:
         ch = "*" if (tick // 2) % 2 == 0 else "+"
-        col = ctx.colors.fg_rgb(c_core if tick % 2 == 0 else c_pulse, bold=True, fallback="bold_yellow" if tick % 2 == 0 else "bold_white")
+        col = ctx.colors.fg_rgb(
+            c_core if tick % 2 == 0 else c_pulse,
+            bold=True,
+            fallback="bold_yellow" if tick % 2 == 0 else "bold_white",
+        )
     else:
         ch = "." if tick % 3 == 0 else "+"
         col = ctx.colors.fg_rgb(c_pulse, bold=False, fallback="yellow" if tick % 2 == 0 else "dim")
@@ -644,8 +654,10 @@ def draw_traveler(
     stride: int = 0,
     holding_spark: bool = True,
     shielding: bool = False,
+    looking_up: bool = False,
     tick: int = 0,
     climb: bool = False,
+    facing: int = 1,
 ) -> None:
     head_y = base_y - 2
     body_y = base_y - 1
@@ -659,22 +671,50 @@ def draw_traveler(
         put_str(grid, tx - 1, legs_y, " / ", white)
         return
 
+    if looking_up:
+        put(grid, tx, head_y, "o", bwhite)
+        if holding_spark:
+            if facing >= 0:
+                put_str(grid, tx - 1, body_y, "/|-", white)
+                draw_spark(grid, tx + 2, body_y, tick, ctx, bright=True)
+            else:
+                put_str(grid, tx - 1, body_y, "-|\\", white)
+                draw_spark(grid, tx - 2, body_y, tick, ctx, bright=True)
+        else:
+            put_str(grid, tx - 1, body_y, "/|\\", white)
+        put(grid, tx - 1, legs_y, "/", white)
+        put(grid, tx + 1, legs_y, "\\", white)
+        return
+
     if shielding:
         put(grid, tx, head_y, "o", bwhite)
         put_str(grid, tx - 1, body_y, "/|)", white)
-        put_str(grid, tx - 1, legs_y, "/ \\", white)
+        put(grid, tx - 1, legs_y, "/", white)
+        put(grid, tx + 1, legs_y, "\\", white)
         if holding_spark:
             draw_spark(grid, tx + 1, head_y, tick, ctx, bright=(tick % 4 != 0))
         return
 
-    legs = ["/ \\", " | ", "/| "]
     put(grid, tx, head_y, "o", bwhite)
     if holding_spark:
-        put_str(grid, tx - 1, body_y, "/|-", white)
-        draw_spark(grid, tx + 2, body_y, tick, ctx, bright=True)
+        if facing >= 0:
+            put_str(grid, tx - 1, body_y, "/|-", white)
+            draw_spark(grid, tx + 2, body_y, tick, ctx, bright=True)
+        else:
+            put_str(grid, tx - 1, body_y, "-|\\", white)
+            draw_spark(grid, tx - 2, body_y, tick, ctx, bright=True)
     else:
         put_str(grid, tx - 1, body_y, "/|\\", white)
-    put_str(grid, tx - 1, legs_y, legs[stride % len(legs)], white)
+
+    s = stride % 3
+    if s == 0:
+        put(grid, tx - 1, legs_y, "/", white)
+        put(grid, tx + 1, legs_y, "\\", white)
+    elif s == 1:
+        put(grid, tx, legs_y, "|", white)
+    else:
+        put(grid, tx - 1, legs_y, "/", white)
+        put(grid, tx, legs_y, "|", white)
 
 
 def draw_rocket(
@@ -701,7 +741,11 @@ def draw_rocket(
                 continue
             if r == 2 and ch == ".":
                 if lit:
-                    sc = colors.fg_rgb(c_core if tick % 2 == 0 else c_pulse, bold=True, fallback="bold_yellow" if tick % 2 == 0 else "bold_white")
+                    sc = colors.fg_rgb(
+                        c_core if tick % 2 == 0 else c_pulse,
+                        bold=True,
+                        fallback="bold_yellow" if tick % 2 == 0 else "bold_white",
+                    )
                     put(grid, rx - 2 + c, ry + r, "*", sc)
                 else:
                     put(grid, rx - 2 + c, ry + r, ".", dim)
@@ -719,7 +763,19 @@ def draw_rocket(
     if rumble and plume_to is None:
         sparks = ["*v*", ":*:", "v*v", ".*."]
         s = sparks[tick % len(sparks)]
-        put_str(grid, rx - 1, ry + 6, s, colors.grad_fg((253, 224, 71), (248, 113, 113), tick % 2, bold=True, fallback="bold_yellow" if tick % 2 == 0 else "bold_red"))
+        put_str(
+            grid,
+            rx - 1,
+            ry + 6,
+            s,
+            colors.grad_fg(
+                (253, 224, 71),
+                (248, 113, 113),
+                tick % 2,
+                bold=True,
+                fallback="bold_yellow" if tick % 2 == 0 else "bold_red",
+            ),
+        )
 
     if plume_to is not None:
         start_y = max(0, ry + 6)
@@ -742,6 +798,95 @@ def draw_rocket(
                 ch = random.choice([".", ":", "'"])
                 ox = random.choice([-2, -1, 0, 1, 2])
                 put(grid, rx + ox, y, ch, dim if ch == "'" else colors.multi_grad_fg(plume_stops, t, fallback="yellow"))
+
+
+def _earth_continent(lon: float, lat: float) -> float:
+    """Smooth procedural continent lobes evoking Earth's major land bands."""
+    v = 0.0
+    v += 1.05 * math.exp(-((math.sin((lon + 1.55) / 2.0) * 2.0) ** 2 / 0.22 + (lat - 0.35) ** 2 / 0.16))
+    v += 0.90 * math.exp(-((math.sin((lon + 1.15) / 2.0) * 2.0) ** 2 / 0.12 + (lat + 0.38) ** 2 / 0.22))
+    v += 1.02 * math.exp(-((math.sin((lon - 0.35) / 2.0) * 2.0) ** 2 / 0.20 + (lat + 0.05) ** 2 / 0.22))
+    v += 1.15 * math.exp(-((math.sin((lon - 1.35) / 2.0) * 2.0) ** 2 / 0.65 + (lat - 0.48) ** 2 / 0.15))
+    v += 0.80 * math.exp(-((math.sin((lon - 2.35) / 2.0) * 2.0) ** 2 / 0.12 + (lat + 0.45) ** 2 / 0.08))
+    v += 0.18 * math.sin(lon * 3.0 + lat * 2.0) + 0.10 * math.cos(lon * 5.0 - lat * 4.0)
+    return v
+
+
+def draw_rotating_earth(
+    grid: list[list[tuple[str, str]]],
+    cx: float,
+    cy: float,
+    rx: float,
+    ry: float,
+    phase: float,
+    tick: int,
+    ctx: AppContext,
+) -> None:
+    """Render a 3D-shaded rotating Earth with terminator, ice caps, clouds, and night city lights."""
+    lx, ly, lz = -0.60, -0.32, 0.73
+    ln = math.sqrt(lx * lx + ly * ly + lz * lz)
+    lx, ly, lz = lx / ln, ly / ln, lz / ln
+
+    colors = ctx.colors
+    ocean_lo, ocean_hi = ctx.theme.earth_ocean
+    land_lo, land_hi = ctx.theme.earth_land
+    city_hi, city_lo = ctx.theme.window_glow
+
+    for y in range(H):
+        for x in range(W):
+            nx = (x - cx) / rx
+            ny = (y - cy) / ry
+            r2 = nx * nx + ny * ny
+            if r2 > 1.0:
+                continue
+
+            nz = math.sqrt(max(0.0, 1.0 - r2))
+            ndotl = nx * lx + ny * ly + nz * lz
+            lon = (math.atan2(nx, nz) + phase + math.pi) % (2.0 * math.pi) - math.pi
+            lat = math.asin(max(-1.0, min(1.0, ny)))
+
+            land = _earth_continent(lon, lat) > 0.56
+            ice = abs(lat) > 0.90 or (abs(lat) > 0.82 and math.sin(lon * 3.0) > 0.20)
+            cloud = (
+                math.sin(lon * 2.3 - phase * 0.42 + lat * 3.1)
+                + 0.48 * math.cos(lon * 4.1 + lat * 2.2)
+            ) > 1.24
+            rim = r2 > 0.80
+
+            if ndotl < -0.06:
+                city_hash = math.sin(lon * 12.9 + lat * 17.3)
+                if land and not ice and city_hash > 0.76:
+                    glow_t = 0.15 if (tick + x + y) % 5 < 3 else 0.75
+                    col = colors.grad_fg(city_hi, city_lo, glow_t, bold=(glow_t < 0.3), fallback="yellow")
+                    put(grid, x, y, ".", col)
+                else:
+                    dark_rgb = lerp_rgb((10, 18, 38), ocean_lo, 0.25 if ndotl > -0.25 else 0.08)
+                    ch = "." if ndotl > -0.32 or rim else " "
+                    put(grid, x, y, ch, colors.fg_rgb(dark_rgb, fallback="dim"))
+                continue
+
+            shade = clamp01((ndotl + 0.06) / 1.06)
+
+            if ice:
+                ice_rgb = lerp_rgb((168, 194, 224), (255, 255, 255), shade)
+                ch = "@" if shade > 0.55 else "="
+                put(grid, x, y, ch, colors.fg_rgb(ice_rgb, bold=(shade > 0.7), fallback="bold_white" if shade > 0.55 else "white"))
+            elif cloud and shade > 0.22:
+                cld_rgb = lerp_rgb((148, 188, 224), (242, 248, 255), shade)
+                ch = "~" if shade > 0.55 else "-"
+                put(grid, x, y, ch, colors.fg_rgb(cld_rgb, bold=(shade > 0.75), fallback="white"))
+            elif land:
+                l_rgb = lerp_rgb(land_lo, land_hi, shade)
+                if rim and shade > 0.35:
+                    l_rgb = lerp_rgb(l_rgb, (132, 226, 255), 0.28)
+                ch = "#" if shade > 0.64 else ("%" if shade > 0.34 else ":")
+                put(grid, x, y, ch, colors.fg_rgb(l_rgb, bold=(shade > 0.72), fallback="bold_green" if shade > 0.64 else "green"))
+            else:
+                o_rgb = lerp_rgb(ocean_lo, ocean_hi, shade)
+                if rim and shade > 0.3:
+                    o_rgb = lerp_rgb(o_rgb, (166, 240, 255), 0.35)
+                ch = "~" if shade > 0.56 else ("-" if shade > 0.25 else ".")
+                put(grid, x, y, ch, colors.fg_rgb(o_rgb, bold=(shade > 0.78), fallback="bold_cyan" if shade > 0.62 else "blue"))
 
 
 def draw_skyline(
@@ -777,16 +922,14 @@ def draw_skyline(
     for idx, (wx, wy, wch) in enumerate(resolved_windows):
         if lit_phase >= idx * 3:
             pulse = 0.0 if (tick + idx) % 4 < 2 else 0.75
-            wcol = ctx.colors.grad_fg(c_hi, c_lo, pulse, bold=(pulse == 0.0), fallback="bold_yellow" if pulse == 0.0 else "yellow")
+            wcol = ctx.colors.grad_fg(
+                c_hi,
+                c_lo,
+                pulse,
+                bold=(pulse == 0.0),
+                fallback="bold_yellow" if pulse == 0.0 else "yellow",
+            )
             put(grid, wx, wy, wch, wcol)
-
-
-def format_header(act_label: str, act_index: int, total_acts: int = 5) -> str:
-    pips = "[" + "".join("*" if i == act_index else ("=" if i < act_index else ".") for i in range(total_acts)) + "]"
-    space = W - len(act_label) - len(pips) - 2
-    if space < 1:
-        return f" {act_label[:W - len(pips) - 3]} {pips} "[:W].ljust(W)
-    return f" {act_label}" + (" " * space) + f"{pips} "
 
 
 def caption_line(frame: int, total: int, beats: tuple[tuple[int, str], ...]) -> str:
@@ -795,54 +938,40 @@ def caption_line(frame: int, total: int, beats: tuple[tuple[int, str], ...]) -> 
         if frame >= start_frame:
             active_idx = i
     start_f, text = beats[active_idx]
+    if not text:
+        return " " * FRAME_W
     end_f = beats[active_idx + 1][0] if active_idx + 1 < len(beats) else total
     span = max(1, end_f - start_f)
     local_prog = (frame - start_f) / span
-    reveal = min(1.0, local_prog / 0.40)
+    reveal = min(1.0, local_prog / 0.36)
     shown_len = int(math.floor(len(text) * reveal))
-    pad_left = max(0, (W - len(text)) // 2)
-    return (" " * pad_left + text[:shown_len])[:W].ljust(W)
+    pad_left = max(0, (FRAME_W - len(text)) // 2)
+    return (" " * pad_left + text[:shown_len])[:FRAME_W].ljust(FRAME_W)
 
 
-def year_status(ctx: AppContext) -> tuple[bool, str, str]:
+def year_status(ctx: AppContext) -> tuple[bool, str]:
     now = datetime.datetime.now(tz=ctx.tzinfo)
     if now >= ctx.target_dt:
-        arrived = f"{ctx.target_str} HAS ARRIVED! ({ctx.tz_label})"
-        if len(arrived) > W:
-            arrived = f"{ctx.target_str} HAS ARRIVED!"
-        return True, f"HAPPY NEW YEAR {ctx.target_str}!", arrived
-
-    total = (ctx.target_dt - ctx.start_dt).total_seconds()
-    elapsed = max(0.0, min(total, (now - ctx.start_dt).total_seconds()))
-    ratio = elapsed / total if total > 0 else 0.0
-    pct = ratio * 100.0
+        return True, "HAPPY NEW YEAR"
 
     rem = max(0, int((ctx.target_dt - now).total_seconds()))
     days, r = divmod(rem, 86400)
     hrs, r = divmod(r, 3600)
     mins, secs = divmod(r, 60)
-
-    bar_len = max(8, min(18, W - len(ctx.prev_str) - len(ctx.tz_label) - 12))
-    filled = min(bar_len - 1, int(bar_len * ratio))
-    bar = "#" * filled + "." * (bar_len - filled)
-    footer = f"{ctx.prev_str} [{bar}] {pct:5.1f}% {ctx.tz_label}"
-    if len(footer) > W:
-        footer = f"{ctx.prev_str} [{bar}] {pct:5.1f}%"
-    return False, f"T-{days:02d}d {hrs:02d}h {mins:02d}m {secs:02d}s", footer
+    return False, f"{days:02d}d {hrs:02d}h {mins:02d}m {secs:02d}s"
 
 
-def wait_for_terminal(term: TermState, colors: ColorEngine) -> tuple[int, int, bool]:
+def wait_for_terminal(term: TermState, colors: ColorEngine, min_h: int) -> tuple[int, int, bool]:
     prompt_cleared_for: tuple[int, int] = (0, 0)
     while True:
-        size = shutil.get_terminal_size(fallback=(FRAME_W, FRAME_H))
+        size = shutil.get_terminal_size(fallback=(FRAME_W, min_h))
         cols, rows = size.columns, size.lines
-        if cols >= FRAME_W and rows >= FRAME_H:
+        if cols >= FRAME_W and rows >= min_h:
             resized = term.first_draw or (cols, rows) != term.last_size
             term.last_size = (cols, rows)
             term.first_draw = False
             return cols, rows, resized
 
-        # Pause animation and show a compact resize prompt that never wraps
         if (cols, rows) != prompt_cleared_for:
             sys.stdout.write(RESET + "\033[2J")
             prompt_cleared_for = (cols, rows)
@@ -850,17 +979,16 @@ def wait_for_terminal(term: TermState, colors: ColorEngine) -> tuple[int, int, b
 
         msg_lines = [
             "Resize terminal",
-            f"Need >= {FRAME_W}x{FRAME_H}",
+            f"Need >= {FRAME_W}x{min_h}",
             f"Now  :  {cols}x{rows}",
-            "Ctrl+C to exit",
         ]
-        visible = msg_lines[:max(1, rows)]
+        visible = msg_lines[: max(1, rows)]
         start_row = max(1, (rows - len(visible)) // 2 + 1)
         out = []
         yellow = colors.token("bold_yellow")
         dim = colors.token("dim")
         for i, raw in enumerate(visible):
-            clipped = raw[:max(1, cols)]
+            clipped = raw[: max(1, cols)]
             pad_x = max(1, (cols - len(clipped)) // 2 + 1)
             style = yellow if i == 0 else dim
             out.append(f"\033[{start_row + i};{pad_x}H{style}{clipped}{RESET}")
@@ -872,52 +1000,40 @@ def wait_for_terminal(term: TermState, colors: ColorEngine) -> tuple[int, int, b
 def make_border(c1: RGB, c2: RGB, colors: ColorEngine) -> str:
     line = "+" + "-" * W + "+"
     if not colors.is_truecolor:
-        return f"{colors.token('cyan')}{line}{RESET}" if colors.use_color else line
+        return f"{colors.token('dim')}{line}{RESET}" if colors.use_color else line
     parts = []
     denom = max(1, len(line) - 1)
     for i, ch in enumerate(line):
-        parts.append(colors.grad_fg(c1, c2, i / denom, fallback="cyan") + ch)
+        parts.append(colors.grad_fg(c1, c2, i / denom, fallback="dim") + ch)
     return "".join(parts) + RESET
 
 
 def render_frame(
     grid: list[list[tuple[str, str]]],
-    act_label: str,
     act_index: int,
     subtitle: str,
-    status_line: str,
     ctx: AppContext,
     term: TermState,
     shake_x: int = 0,
     shake_y: int = 0,
     sky_override: tuple[RGB, RGB] | None = None,
 ) -> None:
-    cols, rows, resized = wait_for_terminal(term, ctx.colors)
+    total_h = FRAME_H if ctx.show_captions else H + 2
+    cols, rows, resized = wait_for_terminal(term, ctx.colors, total_h)
     colors = ctx.colors
     b1, b2 = ctx.theme.scene_borders[act_index % len(ctx.theme.scene_borders)]
     sky_top, sky_bot = sky_override or ctx.theme.scene_sky[act_index % len(ctx.theme.scene_sky)]
 
     pad_x = ((cols - FRAME_W) // 2) if term.center else 0
-    pad_y = ((rows - FRAME_H) // 2) if term.center else 0
+    pad_y = ((rows - total_h) // 2) if term.center else 0
     col_pos = pad_x + 1
     row_start = pad_y + 1
 
     border_h = make_border(b1, b2, colors)
-    left_pipe = f"{colors.fg_rgb(b1, fallback='cyan')}|{RESET}" if colors.use_color else "|"
-    right_pipe = f"{colors.fg_rgb(b2, fallback='cyan')}|{RESET}" if colors.use_color else "|"
+    left_pipe = f"{colors.fg_rgb(b1, fallback='dim')}|{RESET}" if colors.use_color else "|"
+    right_pipe = f"{colors.fg_rgb(b2, fallback='dim')}|{RESET}" if colors.use_color else "|"
 
-    h_text = format_header(act_label, act_index)
-    s_text = subtitle[:W].ljust(W)
-    f_text = status_line[:W].center(W)
-    hint = "Ctrl+C exit | --scene 1..5 | --theme".center(FRAME_W)
-
-    header_col = colors.grad_fg(b1, b2, 0.5, bold=True, fallback="bold_yellow") if colors.is_truecolor else colors.token("bold_yellow")
-    lines = [
-        border_h,
-        f"{left_pipe}{header_col}{h_text}{RESET if colors.use_color else ''}{right_pipe}",
-        border_h,
-    ]
-
+    lines = [border_h]
     for y in range(H):
         src_y = y - shake_y
         if not colors.use_color:
@@ -943,13 +1059,11 @@ def render_frame(
             parts.append(ch)
         lines.append(f"{left_pipe}{''.join(parts)}{RESET}{right_pipe}")
 
-    lines.extend([
-        border_h,
-        f"{left_pipe}{colors.token('bold_white')}{s_text}{RESET if colors.use_color else ''}{right_pipe}",
-        f"{left_pipe}{colors.token('green')}{f_text}{RESET if colors.use_color else ''}{right_pipe}",
-        border_h,
-        f"{colors.token('dim')}{hint}{RESET if colors.use_color else ''}",
-    ])
+    lines.append(border_h)
+    if ctx.show_captions:
+        lines.append(" " * FRAME_W)
+        sub = subtitle[:FRAME_W].ljust(FRAME_W)
+        lines.append(f"{colors.token('white')}{sub}{RESET}" if colors.use_color else sub)
 
     buf = [RESET + "\033[2J"] if resized else []
     for i, line in enumerate(lines):
@@ -959,64 +1073,63 @@ def render_frame(
 
 
 def scene_desk(ctx: AppContext, term: TermState) -> None:
-    total = 64
+    """Act I: Quiet room on the last night of the year; the lamp dims as the moon calls."""
+    total = 68
     snow = [(random.randint(0, 10), random.randint(0, 4)) for _ in range(7)]
     beats = fmt_beats(ctx.theme.beats["desk"], ctx)
-    clocks = ctx.theme.clocks
     dim = ctx.colors.token("dim")
-    cyan = ctx.colors.token("cyan")
     yellow = ctx.colors.token("yellow")
     byellow = ctx.colors.token("bold_yellow")
     white = ctx.colors.token("white")
     bwhite = ctx.colors.token("bold_white")
+    sky_top, sky_bot = ctx.theme.scene_sky[0]
 
     for f in range(total):
         g = new_grid()
+        lamp_on = f < 52
+        sky_ov = (
+            (sky_top, sky_bot)
+            if lamp_on
+            else (lerp_rgb(sky_top, (2, 4, 12), 0.55), lerp_rgb(sky_bot, (6, 10, 22), 0.55))
+        )
 
-        put_str(g, 1, 1, "+-----------+", dim)
+        # Window framing the waiting moon and snow
+        put_str(g, 2, 1, "+-----------+", dim)
         for wy in range(2, 7):
-            put(g, 1, wy, "|", dim)
-            put(g, 13, wy, "|", dim)
-        put_str(g, 1, 7, "+-----------+", dim)
-        put(g, 5, 3, "(", byellow)
-        put(g, 10, 2, "*", white if f % 5 else bwhite)
+            put(g, 2, wy, "|", dim)
+            put(g, 14, wy, "|", dim)
+        put_str(g, 2, 7, "+-----------+", dim)
+        put_str(g, 6, 3, "()", byellow if not lamp_on else white)
+        put(g, 11, 2, "*", bwhite if f % 5 else white)
         for sx, sy in snow:
-            wx = 2 + ((sx - f // 5) % 11)
+            wx = 3 + ((sx - f // 5) % 11)
             wy = 2 + ((sy + f // 4) % 5)
-            if (wx, wy) not in ((5, 3), (10, 2)):
+            if (wx, wy) not in ((6, 3), (7, 3), (11, 2)):
                 put(g, wx, wy, ".", dim if (wx + wy) % 2 else white)
 
-        clock_str = clocks[min(len(clocks) - 1, (f * len(clocks)) // total)]
-        colon = ":" if (f // 3) % 2 == 0 else " "
-        shown_clock = clock_str.replace(":", colon)
-        put_str(g, 29, 1, ".-----.", dim)
-        put_str(g, 29, 2, f"|{shown_clock}|", cyan)
-        put_str(g, 29, 3, "'-----'", dim)
-
+        # Desk lamp dims near the end, leaving only moonlight and the spark
         put(g, 32, 5, "_", dim)
-        put_str(g, 31, 6, "/ \\", byellow)
+        put_str(g, 31, 6, "/ \\", byellow if lamp_on else dim)
         put(g, 32, 7, "|", dim)
         put(g, 32, 8, "|", dim)
-        if f % 4 != 0:
-            for lx, ly in [(28, 7), (30, 7), (26, 8), (29, 8)]:
+        if lamp_on and f % 5 != 0:
+            for lx, ly in ((28, 7), (30, 7), (26, 8), (29, 8)):
                 put(g, lx, ly, "'", dim)
 
         put_str(g, 0, 12, "_" * W, dim)
-        for gx in range(2, W, 5):
+        for gx in range(2, W, 6):
             put(g, gx, 13, ".", dim)
 
-        put_str(g, 18, 9, "+===============+", yellow)
+        put_str(g, 18, 9, "+===============+", yellow if lamp_on else dim)
         put(g, 19, 10, "|", dim)
         put(g, 33, 10, "|", dim)
         put(g, 19, 11, "|", dim)
         put(g, 33, 11, "|", dim)
 
-        put_str(g, 2, 10, f"[{ctx.prev_yy}]", dim)
-        put_str(g, 2, 11, "|==|", dim)
         if f < 22:
-            put_str(g, 7, 11, "[_]", dim)
-        elif f < 29:
-            put_str(g, 7, 11, random.choice([". .", "' '", " . "]), dim)
+            put_str(g, 6, 11, "[_]", dim)
+        elif f < 30:
+            put_str(g, 6, 11, random.choice([". .", "' '", " . "]), dim)
 
         if f < 18:
             put_str(g, 21, 7, "___", white)
@@ -1030,21 +1143,19 @@ def scene_desk(ctx: AppContext, term: TermState) -> None:
             put(g, 13, cy, "|", dim)
         put(g, 14, 10, "_", dim)
 
-        if f < 50:
+        if f < 46:
             put(g, 15, 8, "o", bwhite)
             arm = "-" if (f // 4) % 2 == 0 else "_"
             put_str(g, 15, 9, f"|{arm}", white)
             put(g, 15, 10, "|", white)
             put_str(g, 15, 11, "|\\", white)
         else:
-            put(g, 10, 9, "o", bwhite)
-            put_str(g, 9, 10, "-|\\", white)
-            put_str(g, 9, 11, "/ \\", white)
+            draw_traveler(g, 10, 11, ctx, looking_up=(f >= 54), holding_spark=(f >= 56), facing=-1, tick=f)
 
-        if 32 <= f < 50:
+        if 32 <= f < 48:
             draw_spark(g, 27, 8, f, ctx, bright=True)
-        elif 50 <= f < 58:
-            t = (f - 50) / 7.0
+        elif 48 <= f < 56:
+            t = (f - 48) / 7.0
             sx = int(round(27 + (8 - 27) * t))
             sy = int(round(8 - math.sin(t * math.pi) * 3.0))
             draw_spark(g, sx, sy, f, ctx, bright=True)
@@ -1052,15 +1163,13 @@ def scene_desk(ctx: AppContext, term: TermState) -> None:
                 tx = int(round(27 + (8 - 27) * (t - 0.14)))
                 ty = int(round(8 - math.sin((t - 0.14) * math.pi) * 3.0))
                 put(g, tx, ty, ".", yellow)
-        elif f >= 58:
-            draw_spark(g, 8, 9, f, ctx, bright=True)
 
-        status = f"DEC 31, {ctx.prev_str} | {clock_str} {ctx.tz_label}"[:W]
-        render_frame(g, "ACT I : THE QUIET DESK", 0, caption_line(f, total, beats), status, ctx, term)
+        render_frame(g, 0, caption_line(f, total, beats), ctx, term, sky_override=sky_ov)
         time.sleep(0.11 / ctx.speed)
 
 
 def scene_walk(ctx: AppContext, term: TermState) -> None:
+    """Act II: Crossing the snow under the moon toward the waiting ship."""
     total = 72
     snow = [(random.randint(0, W - 1), random.randint(0, 10)) for _ in range(18)]
     beats = fmt_beats(ctx.theme.beats["walk"], ctx)
@@ -1075,21 +1184,20 @@ def scene_walk(ctx: AppContext, term: TermState) -> None:
         windy = 24 <= f <= 41
         dx_wind = 2 if windy else 0
 
+        put_str(g, 8, 1, "()", byellow)
+
         for i, (sx, sy) in enumerate(snow):
             wx = (sx - f * (dx_wind if i % 2 else 1) + (i * 3)) % W
             wy = (sy + (f // (3 if windy else 4))) % 11
-            put(g, wx, wy, "-" if windy and i % 3 == 0 else ".", dim if i % 2 else white)
+            if (wx, wy) not in ((8, 1), (9, 1)):
+                put(g, wx, wy, "-" if windy and i % 3 == 0 else ".", dim if i % 2 else white)
 
         if windy:
-            for wy in (2, 5, 8, 9):
+            for wy in (3, 5, 8, 9):
                 wx = (W - 1) - ((f * 5 + wy * 7) % (W + 8))
                 put_str(g, wx, wy, "~~~", cyan if wy == 8 else dim)
 
         put_str(g, 0, 11, "_" * W, dim)
-        put_str(g, 1, 8, f"[{ctx.prev_str}]", dim)
-        for sy in (9, 10):
-            put_str(g, 3, sy, "||", dim)
-
         put_str(g, 27, 11, "=====", yellow)
         for gy in range(5, 11):
             put_str(g, 34, gy, "H=", dim)
@@ -1103,15 +1211,15 @@ def scene_walk(ctx: AppContext, term: TermState) -> None:
         draw_rocket(g, 29, 5, ctx, tick=f, rumble=(f >= 68), lit=boarded)
 
         if f < 24:
-            tx = 8 + int(round((f / 23.0) * 8))
+            tx = 4 + int(round((f / 23.0) * 11))
             foot_end = tx
             draw_traveler(g, tx, 10, ctx, stride=f // 2, holding_spark=True, tick=f)
         elif f <= 41:
-            tx = 16
+            tx = 15
             foot_end = tx
             draw_traveler(g, tx, 10, ctx, shielding=True, holding_spark=True, tick=f)
         elif f < 57:
-            tx = 16 + int(round(((f - 41) / 15.0) * 17))
+            tx = 15 + int(round(((f - 41) / 15.0) * 18))
             foot_end = min(tx, 26)
             draw_traveler(g, tx, 10, ctx, stride=f // 2, holding_spark=True, tick=f)
         elif f < 63:
@@ -1129,25 +1237,22 @@ def scene_walk(ctx: AppContext, term: TermState) -> None:
             if f >= 68:
                 put_str(g, 26, 12, random.choice([". ~", "~ .", " . "]), dim)
 
-        for px in range(8, foot_end + 1, 2):
+        for px in range(4, foot_end + 1, 2):
             put(g, px, 12, ".", dim)
 
-        status = "VESSEL BOARDED | READY AT GATE" if boarded else f"DEC 31, {ctx.prev_str} | 23:59 {ctx.tz_label}"[:W]
-        render_frame(g, "ACT II : THE WALK", 1, caption_line(f, total, beats), status, ctx, term)
+        render_frame(g, 1, caption_line(f, total, beats), ctx, term)
         time.sleep(0.105 / ctx.speed)
 
 
 def scene_liftoff(ctx: AppContext, term: TermState) -> None:
-    stars = [(random.randint(1, W - 2), random.randint(0, 4)) for _ in range(12)]
+    """Act III: Quiet 3-2-1 pulse, then pure roar upward toward the moon."""
+    stars = [(random.randint(1, W - 2), random.randint(0, 5)) for _ in range(14)]
     dy_steps = [0, 1, 2, 3, 4, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27]
     total = 33 + len(dy_steps)
     beats = fmt_beats(ctx.theme.beats["liftoff"], ctx)
     dim = ctx.colors.token("dim")
     yellow = ctx.colors.token("yellow")
     white = ctx.colors.token("white")
-    bwhite = ctx.colors.token("bold_white")
-    cyan = ctx.colors.token("cyan")
-    bcyan = ctx.colors.token("bold_cyan")
     byellow = ctx.colors.token("bold_yellow")
     sky_top, sky_bot = ctx.theme.scene_sky[2]
 
@@ -1158,27 +1263,18 @@ def scene_liftoff(ctx: AppContext, term: TermState) -> None:
 
         for i, (sx, sy) in enumerate(stars):
             put(g, sx, sy, "." if (f + i) % 3 else "*", dim if (f + i) % 2 else white)
+        put_str(g, 6, 1, "()", byellow)
 
         put_str(g, 0, 12, "_" * W, dim)
-        put_str(g, 23, 12, "=====", yellow)
-        put_str(g, 3, 10, f"[{ctx.prev_str}]", dim)
-        put_str(g, 5, 11, "||", dim)
+        put_str(g, 22, 12, "=====", yellow)
 
         heat = 0.0 if f < 11 else min(1.0, (f - 10) / 30.0)
-        sky_ov = (sky_top, lerp_rgb(sky_top, sky_bot, 0.3 + heat * 0.7))
+        sky_ov = (sky_top, lerp_rgb(sky_top, sky_bot, 0.25 + heat * 0.75))
 
         if f < 33:
             digit = "3" if f < 11 else ("2" if f < 22 else "1")
-            phase = f % 11
             d_col = [ctx.colors.token("bold_cyan"), byellow, ctx.colors.token("bold_green")][f // 11]
             draw_big(g, digit, 8, 4, d_col)
-
-            if phase < 4:
-                put_str(g, 6, 6, ">", bwhite)
-                put_str(g, 14, 6, "<", bwhite)
-            elif phase < 8:
-                put_str(g, 5, 6, ">>", cyan)
-                put_str(g, 13, 6, "<<", cyan)
 
             if f >= 11:
                 if f >= 22 and f % 2 == 0:
@@ -1186,17 +1282,14 @@ def scene_liftoff(ctx: AppContext, term: TermState) -> None:
                 elif f % 3 == 0:
                     shake_x = random.choice([-1, 0, 1])
 
-            draw_rocket(g, 25, 6, ctx, tick=f, rumble=(f >= 11), lit=True)
+            draw_rocket(g, 24, 6, ctx, tick=f, rumble=(f >= 11), lit=True)
 
             if f >= 11:
-                reach = 5 if f < 22 else 11
+                reach = 5 if f < 22 else 12
                 for dx in range(-reach, reach + 1):
                     if abs(dx) >= 2 and (f + abs(dx)) % 2 == 0:
-                        put(g, 25 + dx, 12, random.choice(["~", "(", ")"]), white if f >= 22 else dim)
-                        put(g, 25 + dx, 13, random.choice([".", "~"]), dim)
-
-            state = "SYSTEMS LIVE" if digit == "3" else ("IGNITION" if digit == "2" else "FULL THRUST")
-            status = f"T-MINUS 00:0{digit}   |   {state}"
+                        put(g, 24 + dx, 12, random.choice(["~", "(", ")"]), white if f >= 22 else dim)
+                        put(g, 24 + dx, 13, random.choice([".", "~"]), dim)
         else:
             step = f - 33
             ry = 6 - dy_steps[step]
@@ -1204,121 +1297,205 @@ def scene_liftoff(ctx: AppContext, term: TermState) -> None:
                 shake_x = random.choice([-1, 1])
                 shake_y = random.choice([0, 1]) if step < 3 else 0
 
-            draw_rocket(g, 25, ry, ctx, tick=f, plume_to=12, lit=True)
+            draw_rocket(g, 24, ry, ctx, tick=f, plume_to=12, lit=True)
 
-            for dx in range(-22, 13):
+            for dx in range(-22, 14):
                 if random.random() < 0.55:
                     col = yellow if abs(dx) < 5 else (white if abs(dx) < 9 else dim)
-                    put(g, 25 + dx, 12, random.choice(["~", "*", ")"]), col)
-                    put(g, 25 + dx, 13, random.choice(["~", "."]), dim)
+                    put(g, 24 + dx, 12, random.choice(["~", "*", ")"]), col)
+                    put(g, 24 + dx, 13, random.choice(["~", "."]), dim)
 
-            put_str(g, 5, 6, "LIFTOFF!", byellow if f % 2 == 0 else bwhite)
-            put_str(g, 5, 8, f"{ctx.prev_str}->{ctx.target_yy}", bcyan)
-            status = f"CLEARING {ctx.prev_str}  |  ASCENDING"
-
-        render_frame(g, "ACT III : LIFTOFF", 2, caption_line(f, total, beats), status, ctx, term, shake_x=shake_x, shake_y=shake_y, sky_override=sky_ov)
+        render_frame(g, 2, caption_line(f, total, beats), ctx, term, shake_x=shake_x, shake_y=shake_y, sky_override=sky_ov)
         time.sleep(0.105 / ctx.speed)
 
 
 def scene_crossing(ctx: AppContext, term: TermState) -> None:
-    stars = [[random.randint(3, W - 4), random.randint(0, H - 1), random.choice([1, 1, 2])] for _ in range(24)]
-    total = 76
+    """Act IV: Pure deep-space coast — engines cut off, silent drift toward the rising moon."""
+    stars = [[random.randint(1, W - 2), random.randint(0, H - 1), random.choice([1, 1, 2])] for _ in range(24)]
+    total = 74
     beats = fmt_beats(ctx.theme.beats["crossing"], ctx)
     dim = ctx.colors.token("dim")
     cyan = ctx.colors.token("cyan")
-    yellow = ctx.colors.token("yellow")
     white = ctx.colors.token("white")
     bwhite = ctx.colors.token("bold_white")
-    sky_dark_top, sky_dark_bot = ctx.theme.scene_sky[3]
-    dawn_top, dawn_bot = ctx.theme.scene_sky[4]
+    moon_lo, moon_hi = ctx.theme.lunar_shade
 
     for f in range(total):
         g = new_grid()
         pause = 26 <= f < 52
 
-        if not pause:
-            for y in range(H):
-                ch = "|" if (y + f) % 3 == 0 else ":"
-                col = cyan if (y + f) % 4 == 0 else dim
-                put(g, 2, y, ch, col)
-                put(g, W - 3, y, ch, col)
-
         for i, st in enumerate(stars):
             if pause:
-                if f % 6 == 0 and i % 3 == 0:
+                if f % 8 == 0 and i % 3 == 0:
                     st[1] = (st[1] + 1) % H
-                put(g, st[0], st[1], "*" if (f + i) % 9 == 0 else ".", dim if i % 2 else white)
+                put(g, st[0], st[1], "*" if (f + i) % 11 == 0 else ".", dim if i % 2 else white)
             else:
                 st[1] += st[2]
                 if st[1] >= H:
                     st[1] = 0
-                    st[0] = random.randint(3, W - 4)
+                    st[0] = random.randint(1, W - 2)
                 ch = "|" if st[2] == 2 else "."
                 col = bwhite if st[2] == 2 and i % 4 == 0 else (cyan if st[2] == 2 else dim)
                 put(g, st[0], st[1], ch, col)
 
-        if f < 20:
-            y_prev = int(f * 0.72)
-            put_center(g, y_prev, f"-- {ctx.prev_str} --", dim)
-
-        sky_ov = None
         if f < 26:
-            rx = 19 + int(round(math.sin(f * 0.42) * 2))
-            ry = 5 + (1 if (f // 4) % 2 == 0 else 0)
+            rx = 19 + int(round(math.sin(f * 0.40) * 1.5))
+            ry = 5 + (1 if (f // 5) % 2 == 0 else 0)
             draw_rocket(g, rx, ry, ctx, tick=f, plume_to=H - 1, lit=True)
         elif pause:
-            ry = 4 + (1 if (f // 9) % 2 == 0 else 0)
+            ry = 4 + (1 if (f // 10) % 2 == 0 else 0)
             draw_rocket(g, 19, ry, ctx, tick=f, plume_to=None, lit=True)
             if f < 30:
                 put(g, 19, ry + 6, random.choice(["'", "."]), dim)
             pt = (f - 26) / 25.0
-            sx = int(round(22 + math.sin(pt * math.pi) * 5))
-            sy = int(round(ry + 2 - pt * 2.5))
+            sx = int(round(22 + math.sin(pt * math.pi) * 4))
+            sy = int(round(ry + 2 - pt * 2.0))
             draw_spark(g, sx, sy, f, ctx, bright=True)
         else:
-            gp = (f - 52) / 23.0
-            sky_ov = (lerp_rgb(sky_dark_top, dawn_top, gp), lerp_rgb(sky_dark_bot, dawn_bot, gp))
-            wing = int(gp * 11)
-            gy = min(3, int(gp * 4))
-            gate = ("=" * wing) + f"[ {ctx.target_str} ]" + ("=" * wing)
-            gcol = ctx.colors.grad_fg(ctx.theme.border_start, ctx.theme.border_end, (f % 10) / 9.0, bold=True, fallback="bold_yellow" if f % 2 == 0 else "bold_cyan")
-            put_center(g, gy, gate, gcol)
-            if gp > 0.35:
-                put_center(g, gy + 1, "-" * min(W - 6, wing * 2 + 4), yellow)
+            gp = (f - 52) / 21.0
+            mcx, mcy = 19.0, -4.8 + gp * 5.0
+            mrx, mry = 15.0, 4.8
+            for y in range(min(6, H)):
+                for x in range(W):
+                    nx = (x - mcx) / mrx
+                    ny = (y - mcy) / mry
+                    r2 = nx * nx + ny * ny
+                    if r2 <= 1.0:
+                        t_shade = clamp01(1.0 - math.sqrt(r2) * 0.7)
+                        ch = "_" if r2 > 0.80 else ("." if (x + y * 3) % 7 == 0 else " ")
+                        put(g, x, y, ch, ctx.colors.grad_fg(moon_lo, moon_hi, t_shade, fallback="white" if ch == "_" else "dim"))
 
-            draw_rocket(g, 19, 6, ctx, tick=f, plume_to=H - 1, lit=True)
-            lead_y = max(gy + 1, int(round(5 - gp * 3)))
-            draw_spark(g, 19, lead_y, f, ctx, bright=True)
+            ry = 6 + int(round(gp * 1.4))
+            draw_rocket(g, 19, ry, ctx, tick=f, plume_to=H - 1, lit=True)
 
-            if f >= 70:
-                rad = (f - 69) * 2.6
-                for y in range(H):
-                    for x in range(W):
-                        d = math.hypot((x - 19) / 1.9, y - 3)
-                        if abs(d - rad) < 1.25:
-                            put(g, x, y, random.choice(["*", "+"]), bwhite)
-
-        prog = f / (total - 1)
-        blen = 20
-        filled = int(round(prog * blen))
-        bar = "=" * filled + "-" * (blen - filled)
-        render_frame(g, "ACT IV : BETWEEN YEARS", 3, caption_line(f, total, beats), f"{ctx.prev_str} [{bar}] {ctx.target_str}", ctx, term, sky_override=sky_ov)
+        render_frame(g, 3, caption_line(f, total, beats), ctx, term)
         time.sleep(0.095 / ctx.speed)
 
 
+def lunar_ridge_y(x: int) -> int:
+    t = (x - 18.0) / 20.0
+    return int(round(10.0 + (t * t) * 1.4))
+
+
+def scene_moon(ctx: AppContext, term: TermState, endless: bool = False) -> None:
+    """Act V: Alone on the Moon, watching Earth rotate, sending the spark back home."""
+    # Steady pinprick stars (no twinkling in lunar vacuum)
+    stars = [
+        (2, 1, "+"), (5, 3, "."), (3, 6, "."), (7, 0, "."), (1, 8, "."),
+        (27, 1, "."), (30, 3, "."), (34, 2, "*"), (32, 5, "."), (36, 4, "."),
+        (26, 6, "."), (36, 7, "."), (25, 0, "."), (5, 7, "."),
+    ]
+    beats = fmt_beats(ctx.theme.beats["moon"], ctx)
+    limit = 124
+    f = 0
+
+    dim = ctx.colors.token("dim")
+    white = ctx.colors.token("white")
+    moon_lo, moon_hi = ctx.theme.lunar_shade
+    earth_cx, earth_cy = 16.5, 3.2
+    earth_rx, earth_ry = 6.0, 2.75
+
+    while endless or f < limit:
+        g = new_grid()
+
+        for sx, sy, sch in stars:
+            put(g, sx, sy, sch, white if sch != "." else dim)
+
+        phase = (f / 108.0) * (2.0 * math.pi)
+        draw_rotating_earth(g, earth_cx, earth_cy, earth_rx, earth_ry, phase, f, ctx)
+
+        # Curved lunar horizon softly lit by Earthshine
+        for x in range(W):
+            ry = lunar_ridge_y(x)
+            if 0 <= ry < H:
+                dist = abs(x - earth_cx) / (W * 0.55)
+                rc = ctx.colors.grad_fg(moon_hi, moon_lo, dist, fallback="white")
+                put(g, x, ry, "_", rc)
+            for y in range(ry + 1, H):
+                d = (y - ry) / max(1, H - ry)
+                tc = ctx.colors.grad_fg(moon_hi, moon_lo, min(1.0, 0.35 + d * 0.65), fallback="dim")
+                if (x * 7 + y * 13) % 11 == 0:
+                    put(g, x, y, ".", tc)
+                elif (x + y * 3) % 17 == 0:
+                    put(g, x, y, ",", tc)
+
+        for cx, cy in ((4, 12), (17, 12), (24, 12)):
+            if cy > lunar_ridge_y(cx + 1):
+                put_str(g, cx, cy, "(_)", ctx.colors.fg_rgb(moon_lo, fallback="dim"))
+
+        # Parked lander on the right — window dark while the traveler is outside
+        lander_x = 32
+        lander_ry = lunar_ridge_y(lander_x) - 5
+        draw_rocket(g, lander_x, lander_ry, ctx, tick=f, plume_to=None, lit=False)
+
+        if f < 22:
+            tx = 25 - int(round((f / 21.0) * 16))
+            stride = f // 4
+            looking_up = False
+            holding = True
+        else:
+            tx = 9
+            stride = 0
+            looking_up = True
+            holding = f < 100
+
+        for fx in range(tx + 2, 29, 2):
+            fy = lunar_ridge_y(fx)
+            if fy + 1 < H:
+                put(g, fx, fy + 1, ".", ctx.colors.fg_rgb(moon_hi, fallback="dim"))
+
+        t_base_y = lunar_ridge_y(tx) - 1
+        draw_traveler(
+            g,
+            tx,
+            t_base_y,
+            ctx,
+            stride=stride,
+            holding_spark=holding,
+            looking_up=looking_up,
+            facing=1,
+            tick=f,
+        )
+
+        # Send the tiny spark back across the dark toward Earth
+        if 100 <= f < limit:
+            st = (f - 100) / float(limit - 101)
+            sx = int(round((tx + 2) + (earth_cx - (tx + 2)) * st))
+            sy = int(round((t_base_y - 1) + (earth_cy - (t_base_y - 1)) * st - math.sin(st * math.pi) * 1.4))
+            if st < 0.72:
+                draw_spark(g, sx, sy, f, ctx, bright=True)
+                if st > 0.12:
+                    tx_prev = int(round((tx + 2) + (earth_cx - (tx + 2)) * (st - 0.12)))
+                    ty_prev = int(round((t_base_y - 1) + (earth_cy - (t_base_y - 1)) * (st - 0.12) - math.sin((st - 0.12) * math.pi) * 1.4))
+                    put(g, tx_prev, ty_prev, ".", ctx.colors.fg_rgb(ctx.theme.spark_colors[1], fallback="yellow"))
+            elif st < 0.90:
+                put(g, sx, sy, "*", ctx.colors.token("bold_white"))
+            else:
+                put(g, int(round(earth_cx)), int(round(earth_cy)), "+", ctx.colors.token("bold_yellow"))
+
+        if endless and f >= limit:
+            sub = caption_line((f - limit) % 88, 88, ((0, "No sound. Just a turning world."), (44, "")))
+        else:
+            sub = caption_line(f, limit, beats)
+
+        render_frame(g, 4, sub, ctx, term)
+        time.sleep(0.115 / ctx.speed)
+        f += 1
+
+
 def scene_arrival(ctx: AppContext, term: TermState, endless: bool = False) -> None:
+    """Act VI: The spark arrives from above, waking the skyline windows and the new year."""
     stars = [(random.randint(0, W - 1), random.randint(0, 10)) for _ in range(18)]
     bursts: list[dict[str, Any]] = []
     beats = fmt_beats(ctx.theme.beats["arrival"], ctx)
     loop_beats = fmt_beats(ctx.theme.closing_loop_beats, ctx)
-    limit = 82
+    limit = 90
     f = 0
 
     dim = ctx.colors.token("dim")
     yellow = ctx.colors.token("yellow")
     white = ctx.colors.token("white")
     bwhite = ctx.colors.token("bold_white")
-    cyan = ctx.colors.token("cyan")
     total_w = len(ctx.target_str) * 6 - 1
     start_x = max(0, (W - total_w) // 2)
 
@@ -1328,27 +1505,27 @@ def scene_arrival(ctx: AppContext, term: TermState, endless: bool = False) -> No
         for i, (sx, sy) in enumerate(stars):
             put(g, sx, sy, "*" if (f + i) % 6 == 0 else ".", dim if (f + i) % 2 else white)
 
-        if f < 9:
-            sy = int(round(10 - f * 0.85))
-            draw_spark(g, 19, sy, f, ctx, bright=True)
+        if f < 10:
+            t = f / 9.0
+            sx = int(round(12 + 7 * t))
+            sy = int(round(t * 4.0))
+            draw_spark(g, sx, sy, f, ctx, bright=True)
             if f >= 1:
-                put(g, 19, min(H - 1, sy + 1), ".", yellow)
-            if f >= 2:
-                put(g, 19, min(H - 1, sy + 2), "'", dim)
-        elif f == 9:
+                put(g, max(0, sx - 1), max(0, sy - 1), ".", yellow)
+        elif f == 10:
             bursts.append({
                 "state": "burst",
                 "x": 19.0,
-                "y": 3.0,
-                "ty": 3.0,
+                "y": 4.0,
+                "ty": 4.0,
                 "age": 0,
                 "max_age": 7,
                 "col": ctx.colors.fg_rgb(ctx.theme.spark_colors[0], bold=True, fallback="bold_yellow"),
                 "ch": "*",
             })
 
-        if f >= 15 and f % 7 == 0:
-            tx = random.choice(list(range(4, 11)) + list(range(27, 34)) + [19])
+        if f >= 18 and f % 8 == 0:
+            tx = random.choice([3, 4, 5, 32, 33, 34])
             ty = random.randint(1, 5)
             p_idx = random.randrange(len(ctx.theme.fire_palette_rgb))
             col = ctx.colors.fg_rgb(
@@ -1390,10 +1567,10 @@ def scene_arrival(ctx: AppContext, term: TermState, endless: bool = False) -> No
                     alive.append(b)
         bursts = alive
 
-        draw_skyline(g, ctx.theme.buildings, lit_phase=max(0, f - 10), canvas_h=H, ctx=ctx, tick=f)
+        draw_skyline(g, ctx.theme.buildings, lit_phase=max(0, f - 12), canvas_h=H, ctx=ctx, tick=f)
 
-        if f >= 12:
-            rows_shown = min(5, f - 11)
+        if f >= 13:
+            rows_shown = min(5, f - 12)
             wave = ["bold_yellow", "bold_cyan", "bold_green", "bold_magenta"]
 
             def year_color_fn(px: int, _py: int, _r: int, idx: int) -> str:
@@ -1407,39 +1584,43 @@ def scene_arrival(ctx: AppContext, term: TermState, endless: bool = False) -> No
 
             draw_big(g, ctx.target_str, start_x, 2, "", gap=1, max_rows=rows_shown, color_fn=year_color_fn)
 
-        done, cd_str, footer = year_status(ctx)
-        if f >= 17:
-            welcome = fmt_text(ctx.theme.welcome_template, ctx)
-            wcol = ctx.colors.grad_fg(ctx.theme.spark_colors[0], ctx.theme.border_end, (f % 8) / 7.0, bold=True, fallback="bold_yellow" if f % 2 == 0 else "bold_white")
-            put_center(g, 8, welcome, wcol, pad=1)
-        if f >= 21:
-            put_center(g, 10, cd_str if done else f"{cd_str} -> {ctx.target_str}", cyan, pad=1)
+        done, cd_str = year_status(ctx)
+        if f >= 20:
+            col_cd = ctx.colors.token("bold_yellow") if done else ctx.colors.token("cyan")
+            put_center(g, 9, cd_str, col_cd, pad=1)
 
         if f < limit:
             sub = caption_line(f, limit, beats)
         else:
-            sub = caption_line((f - limit) % 68, 68, loop_beats)
+            sub = caption_line((f - limit) % 72, 72, loop_beats)
 
-        render_frame(g, "ACT V : FIRST LIGHT", 4, sub, footer, ctx, term)
+        render_frame(g, 5, sub, ctx, term)
         time.sleep(0.11 / ctx.speed)
         f += 1
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="5-act ASCII New Year animation for Termux / terminals.")
-    p.add_argument("--scene", type=int, choices=[1, 2, 3, 4, 5], default=None, help="只播放指定幕數 (1..5)")
-    p.add_argument("--once", action="store_true", help="播放一次後結束")
-    p.add_argument("--fast", action="store_true", help="以 1.6 倍速播放")
-    p.add_argument("--theme", choices=sorted(THEMES.keys()), default=None, help="選擇內建主題 (midnight/dawn/cyber)")
-    p.add_argument("--config", type=str, default=None, help="載入 JSON 主題／字幕／建築群覆寫檔")
-    p.add_argument("--dump-config", nargs="?", const="-", default=None, metavar="PATH", help="匯出目前主題 JSON 範本後離開")
-    p.add_argument("--tz", type=str, default="auto", help="時區設定，預設 auto（或 +08:00、UTC、Asia/Hong_Kong）")
-    p.add_argument("--target-year", type=str, default="auto", help="目標年份，預設 auto（自動偵測今年 + 1）")
-    p.add_argument("--no-center", action="store_true", help="停用終端機視窗自動置中")
+    p = argparse.ArgumentParser(description="6-act minimalist ASCII New Year film for Termux / terminals.")
+    p.add_argument(
+        "--scene",
+        type=int,
+        choices=[1, 2, 3, 4, 5, 6],
+        default=None,
+        help="Play only one scene (1: desk, 2: walk, 3: liftoff, 4: coast, 5: moon, 6: arrival)",
+    )
+    p.add_argument("--once", action="store_true", help="Play once and exit")
+    p.add_argument("--fast", action="store_true", help="Play at 1.6x speed")
+    p.add_argument("--theme", choices=sorted(THEMES.keys()), default=None, help="Built-in theme (midnight/dawn/cyber)")
+    p.add_argument("--config", type=str, default=None, help="Load JSON theme/beats/buildings override file")
+    p.add_argument("--dump-config", nargs="?", const="-", default=None, metavar="PATH", help="Export theme JSON template and exit")
+    p.add_argument("--tz", type=str, default="auto", help="Timezone: auto (default), +08:00, UTC, or Asia/Hong_Kong")
+    p.add_argument("--target-year", type=str, default="auto", help="Target year: auto (default, current year + 1) or YYYY")
+    p.add_argument("--no-center", action="store_true", help="Disable terminal auto-centering")
+    p.add_argument("--no-captions", action="store_true", help="Hide the story caption line for pure wordless visuals")
     color_grp = p.add_mutually_exclusive_group()
-    color_grp.add_argument("--no-color", action="store_true", help="純黑白 ASCII 模式")
-    color_grp.add_argument("--truecolor", action="store_true", help="強制啟用 24-bit TrueColor 漸層")
-    color_grp.add_argument("--basic-color", action="store_true", help="強制使用標準 16 色 ANSI")
+    color_grp.add_argument("--no-color", action="store_true", help="Monochrome ASCII mode")
+    color_grp.add_argument("--truecolor", action="store_true", help="Force 24-bit TrueColor gradients")
+    color_grp.add_argument("--basic-color", action="store_true", help="Force 16-color ANSI")
     return p
 
 
@@ -1452,7 +1633,7 @@ def load_theme(args: argparse.Namespace) -> ThemeConfig:
             with open(args.config, "r", encoding="utf-8") as fh:
                 external_data = json.load(fh)
         except (OSError, json.JSONDecodeError) as exc:
-            sys.stderr.write(f"讀取設定檔失敗：{exc}\n")
+            sys.stderr.write(f"Failed to read config: {exc}\n")
             sys.exit(1)
         if args.theme is None and isinstance(external_data, dict):
             maybe_base = external_data.get("base_theme")
@@ -1464,7 +1645,7 @@ def load_theme(args: argparse.Namespace) -> ThemeConfig:
         try:
             theme = apply_theme_overrides(theme, external_data)
         except (KeyError, TypeError, ValueError) as exc:
-            sys.stderr.write(f"設定檔格式有誤：{exc}\n")
+            sys.stderr.write(f"Invalid config format: {exc}\n")
             sys.exit(1)
     return theme
 
@@ -1474,14 +1655,13 @@ def build_context(args: argparse.Namespace) -> AppContext:
     colors = ColorEngine(detect_color_mode(args))
 
     try:
-        tzinfo, tz_label = parse_tz(args.tz)
+        tzinfo = parse_tz(args.tz)
     except ValueError as exc:
         sys.stderr.write(f"{exc}\n")
         sys.exit(1)
 
     now = datetime.datetime.now(tz=tzinfo)
     if str(args.target_year).strip().lower() == "auto":
-        # Lock target year once at startup so crossing midnight triggers arrival instead of skipping a year
         target_year = now.year + 1
     else:
         try:
@@ -1489,7 +1669,7 @@ def build_context(args: argparse.Namespace) -> AppContext:
             if not (1970 <= target_year <= 9999):
                 raise ValueError
         except ValueError:
-            sys.stderr.write("--target-year 必須是 'auto' 或 1970..9999 的整數\n")
+            sys.stderr.write("--target-year must be 'auto' or an integer between 1970 and 9999\n")
             sys.exit(1)
 
     prev_year = target_year - 1
@@ -1517,10 +1697,9 @@ def build_context(args: argparse.Namespace) -> AppContext:
         target_yy=target_yy,
         prev_yy=prev_yy,
         tzinfo=tzinfo,
-        tz_label=tz_label,
-        start_dt=datetime.datetime(prev_year, 1, 1, 0, 0, 0, tzinfo=tzinfo),
         target_dt=datetime.datetime(target_year, 1, 1, 0, 0, 0, tzinfo=tzinfo),
         speed=1.6 if args.fast else 1.0,
+        show_captions=not args.no_captions,
         rocket_rows=rocket_rows,
     )
 
@@ -1537,7 +1716,7 @@ def main() -> None:
         else:
             with open(args.dump_config, "w", encoding="utf-8") as fh:
                 fh.write(payload)
-            sys.stdout.write(f"已匯出主題設定到 {args.dump_config}\n")
+            sys.stdout.write(f"Exported theme config to {args.dump_config}\n")
         return
 
     ctx = build_context(args)
@@ -1548,7 +1727,8 @@ def main() -> None:
         2: lambda: scene_walk(ctx, term),
         3: lambda: scene_liftoff(ctx, term),
         4: lambda: scene_crossing(ctx, term),
-        5: lambda: scene_arrival(ctx, term, endless=(args.scene == 5 and not args.once)),
+        5: lambda: scene_moon(ctx, term, endless=(args.scene == 5 and not args.once)),
+        6: lambda: scene_arrival(ctx, term, endless=(args.scene == 6 and not args.once)),
     }
 
     sys.stdout.write("\033[2J\033[H\033[?25l")
@@ -1558,16 +1738,17 @@ def main() -> None:
             if args.scene is not None:
                 scenes[args.scene]()
             else:
-                for num in (1, 2, 3, 4, 5):
+                for num in (1, 2, 3, 4, 5, 6):
                     scenes[num]()
             if args.once:
                 break
     except KeyboardInterrupt:
         pass
     finally:
-        size = shutil.get_terminal_size(fallback=(FRAME_W, FRAME_H))
-        pad_y = max(0, (size.lines - FRAME_H) // 2) if term.center else 0
-        exit_row = min(size.lines, pad_y + FRAME_H + 1)
+        total_h = FRAME_H if ctx.show_captions else H + 2
+        size = shutil.get_terminal_size(fallback=(FRAME_W, total_h))
+        pad_y = max(0, (size.lines - total_h) // 2) if term.center else 0
+        exit_row = min(size.lines, pad_y + total_h + 1)
         sys.stdout.write(f"{RESET}\033[{exit_row};1H\033[?25h\n")
         sys.stdout.flush()
 
