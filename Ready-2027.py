@@ -254,6 +254,15 @@ def apply_theme_overrides(base: ThemeConfig, data: dict[str, Any]) -> ThemeConfi
     if not isinstance(data, dict):
         raise ValueError("JSON root must be an object ({...})")
 
+    border_start = _rgb(data.get("border_start"), base.border_start)
+    border_end = _rgb(data.get("border_end"), base.border_end)
+    scene_borders = _upgrade_scene_pairs(data.get("scene_borders"), base.scene_borders)
+    if (
+        (border_start != base.border_start or border_end != base.border_end)
+        and scene_borders == base.scene_borders
+    ):
+        scene_borders = tuple((border_start, border_end) for _ in scene_borders)
+
     digit_gradient = base.digit_gradient
     if isinstance(data.get("digit_gradient"), list) and data["digit_gradient"]:
         digit_gradient = tuple(_rgb(c, (255, 255, 255)) for c in data["digit_gradient"])
@@ -274,9 +283,9 @@ def apply_theme_overrides(base: ThemeConfig, data: dict[str, Any]) -> ThemeConfi
 
     return ThemeConfig(
         name=str(data.get("name", base.name)),
-        border_start=_rgb(data.get("border_start"), base.border_start),
-        border_end=_rgb(data.get("border_end"), base.border_end),
-        scene_borders=_upgrade_scene_pairs(data.get("scene_borders"), base.scene_borders),
+        border_start=border_start,
+        border_end=border_end,
+        scene_borders=scene_borders,
         scene_sky=_upgrade_scene_pairs(data.get("scene_sky"), base.scene_sky),
         digit_gradient=digit_gradient,
         fire_palette_rgb=fire_palette,
@@ -311,7 +320,7 @@ DEFAULT_BEATS: dict[str, tuple[tuple[int, str], ...]] = {
         (11, "Two. Let the noise fall away."),
         (22, "One."),
         (33, ""),
-        (42, "Up, past the last cloud."),
+        (38, "Up, past the last cloud."),
     ),
     "crossing": (
         (0, "Far above the noise..."),
@@ -1149,6 +1158,10 @@ def scene_desk(ctx: AppContext, term: TermState) -> None:
             put_str(g, 15, 9, f"|{arm}", white)
             put(g, 15, 10, "|", white)
             put_str(g, 15, 11, "|\\", white)
+        elif f < 51:
+            t_walk = (f - 46) / 4.0
+            tx = int(round(14 + (10 - 14) * t_walk))
+            draw_traveler(g, tx, 11, ctx, stride=f // 2, holding_spark=False, facing=-1, tick=f)
         else:
             draw_traveler(g, 10, 11, ctx, looking_up=(f >= 54), holding_spark=(f >= 56), facing=-1, tick=f)
 
@@ -1157,12 +1170,13 @@ def scene_desk(ctx: AppContext, term: TermState) -> None:
         elif 48 <= f < 56:
             t = (f - 48) / 7.0
             sx = int(round(27 + (8 - 27) * t))
-            sy = int(round(8 - math.sin(t * math.pi) * 3.0))
+            sy = int(round(8.0 + 2.0 * t - math.sin(t * math.pi) * 3.0))
             draw_spark(g, sx, sy, f, ctx, bright=True)
             if t > 0.15:
-                tx = int(round(27 + (8 - 27) * (t - 0.14)))
-                ty = int(round(8 - math.sin((t - 0.14) * math.pi) * 3.0))
-                put(g, tx, ty, ".", yellow)
+                tp = t - 0.14
+                tx_tr = int(round(27 + (8 - 27) * tp))
+                ty_tr = int(round(8.0 + 2.0 * tp - math.sin(tp * math.pi) * 3.0))
+                put(g, tx_tr, ty_tr, ".", yellow)
 
         render_frame(g, 0, caption_line(f, total, beats), ctx, term, sky_override=sky_ov)
         time.sleep(0.11 / ctx.speed)
@@ -1245,10 +1259,11 @@ def scene_walk(ctx: AppContext, term: TermState) -> None:
 
 
 def scene_liftoff(ctx: AppContext, term: TermState) -> None:
-    """Act III: Quiet 3-2-1 pulse, then pure roar upward toward the moon."""
+    """Act III: Quiet 3-2-1 pulse, then roar upward toward the moon with a fading plume."""
     stars = [(random.randint(1, W - 2), random.randint(0, 5)) for _ in range(14)]
     dy_steps = [0, 1, 2, 3, 4, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27]
-    total = 33 + len(dy_steps)
+    fade_frames = 16
+    total = 33 + len(dy_steps) + fade_frames
     beats = fmt_beats(ctx.theme.beats["liftoff"], ctx)
     dim = ctx.colors.token("dim")
     yellow = ctx.colors.token("yellow")
@@ -1292,18 +1307,30 @@ def scene_liftoff(ctx: AppContext, term: TermState) -> None:
                         put(g, 24 + dx, 13, random.choice([".", "~"]), dim)
         else:
             step = f - 33
-            ry = 6 - dy_steps[step]
-            if step < 6:
-                shake_x = random.choice([-1, 1])
-                shake_y = random.choice([0, 1]) if step < 3 else 0
+            if step < len(dy_steps):
+                ry = 6 - dy_steps[step]
+                if step < 6:
+                    shake_x = random.choice([-1, 1])
+                    shake_y = random.choice([0, 1]) if step < 3 else 0
 
-            draw_rocket(g, 24, ry, ctx, tick=f, plume_to=12, lit=True)
+                draw_rocket(g, 24, ry, ctx, tick=f, plume_to=12, lit=True)
 
-            for dx in range(-22, 14):
-                if random.random() < 0.55:
-                    col = yellow if abs(dx) < 5 else (white if abs(dx) < 9 else dim)
-                    put(g, 24 + dx, 12, random.choice(["~", "*", ")"]), col)
-                    put(g, 24 + dx, 13, random.choice(["~", "."]), dim)
+                for dx in range(-22, 14):
+                    if random.random() < 0.55:
+                        col = yellow if abs(dx) < 5 else (white if abs(dx) < 9 else dim)
+                        put(g, 24 + dx, 12, random.choice(["~", "*", ")"]), col)
+                        put(g, 24 + dx, 13, random.choice(["~", "."]), dim)
+            else:
+                fade = (step - len(dy_steps)) / max(1, fade_frames - 1)
+                sky_ov = (sky_top, lerp_rgb(sky_bot, sky_top, fade * 0.7))
+                wisp_chance = max(0.0, 0.75 * (1.0 - fade))
+                for y in range(0, 12):
+                    if random.random() < wisp_chance:
+                        ox = random.choice([-2, -1, 0, 1, 2])
+                        put(g, 24 + ox, y, random.choice([".", "'", ":"]), dim)
+                for dx in range(-18, 12):
+                    if random.random() < max(0.0, 0.45 * (1.0 - fade)):
+                        put(g, 24 + dx, 12, random.choice([".", "~"]), dim)
 
         render_frame(g, 2, caption_line(f, total, beats), ctx, term, shake_x=shake_x, shake_y=shake_y, sky_override=sky_ov)
         time.sleep(0.105 / ctx.speed)
