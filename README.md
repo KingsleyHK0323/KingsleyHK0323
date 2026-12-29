@@ -68,8 +68,8 @@ Vibe Coder interested in low-level performance optimization, reverse engineering
 
 | Project | Description | Tech Stack |
 | :--- | :--- | :--- |
-| **[AI_UI_Design](https://github.com/KingsleyHK0323/AI_UI_Design)** | `<DESCRIPTION_FOR_AI_UI_DESIGN>` | `<TECH_STACK>` |
-| **[AI_Human-QA-Inspector](https://github.com/KingsleyHK0323/AI_Human-QA-Inspector)** | `<DESCRIPTION_FOR_AI_HUMAN_QA_INSPECTOR>` | `<TECH_STACK>` |
+| **[AI_UI_Design](https://github.com/KingsleyHK0323/AI_UI_Design)** | Universal AI agent skill for searching, filtering, and adapting open-source UI elements from Uiverse.io into any website or app project. | `Markdown` `SKILL.md` `UI Design` |
+| **[AI_Human-QA-Inspector](https://github.com/KingsleyHK0323/AI_Human-QA-Inspector)** | Codex AI skill for human-like QA inspections of web apps using a cloud computer or browser, outputting UX improvements, issue remediation plans, and extension ideas. | `Markdown` `SKILL.md` `Codex` |
 | **[AI_Project_Security](https://github.com/KingsleyHK0323/AI_Project_Security)** | Security-focused guidelines and checks for protecting project files, boundaries, and sensitive data during AI workflows. | `Markdown` `Security` `SKILL.md` |
 | **[AI_Dont_Talk_Shit](https://github.com/KingsleyHK0323/AI_Dont_Talk_Shit)** | Prompt and behavioral constraint module enforcing factual accuracy, conciseness, and strict avoidance of fabrication. | `Markdown` `Prompting` `SKILL.md` |
 | **[AI_Project_Status_Briefing](https://github.com/KingsleyHK0323/AI_Project_Status_Briefing)** | Custom agent skill module for transforming raw development notes and fragmented updates into risk-weighted executive briefings. | `Markdown` `SKILL.md` |
@@ -80,7 +80,7 @@ Vibe Coder interested in low-level performance optimization, reverse engineering
 
 | Project | Description | Tech Stack |
 | :--- | :--- | :--- |
-| **[One-Person-Company-Prompts](https://github.com/KingsleyHK0323/One-Person-Company-Prompts)** | `<DESCRIPTION_FOR_ONE_PERSON_COMPANY_PROMPTS>` | `<TECH_STACK>` |
+| **[One-Person-Company-Prompts](https://github.com/KingsleyHK0323/One-Person-Company-Prompts)** | Standardized suite of 25 AI agent system prompts covering the full software lifecycle—from Product & Architecture to Engineering, QA, Security, MLOps, and DevOps—for solo founders. | `Markdown` `Prompting` `AI Agents` |
 
 ### Tools & Utilities
 
@@ -96,11 +96,11 @@ Vibe Coder interested in low-level performance optimization, reverse engineering
 
 | Project | Description | Tech Stack |
 | :--- | :--- | :--- |
-| **[ShadowPlayer](https://github.com/KingsleyHK0323/ShadowPlayer)** | `<DESCRIPTION_FOR_SHADOWPLAYER>` | `<TECH_STACK>` |
+| **[ShadowPlayer](https://github.com/KingsleyHK0323/ShadowPlayer)** | Local-first toolkit for learning from player demonstrations, featuring a Python worker and .NET host. | `Python` `Rust` `Slint` `C#` |
 | **[Minecraft_Auto_Fishing](https://github.com/KingsleyHK0323/Minecraft_Auto_Fishing)** | Automated in-game fishing utility utilizing audio/visual cue detection and input simulation. | `Python` |
 | **[Euro_Truck_Simulator_2_Auto_Pilot](https://github.com/KingsleyHK0323/Euro_Truck_Simulator_2_Auto_Pilot)** | Computer-vision / telemetry-based lane-keeping and cruise automation script for Euro Truck Simulator 2. | `Python` `OpenCV` |
 | **[GTAV_Mods_Manager](https://github.com/KingsleyHK0323/GTAV_Mods_Manager)** | Automated file installer and manager for single-player script modifications, handling archive parsing and target directory detection. | `C#` `.NET` |
-| **[PokeTrack-App](https://github.com/KingsleyHK0323/PokeTrack-App)** | `<DESCRIPTION_FOR_POKETRACK_APP>` | `<TECH_STACK>` |
+| **[PokeTrack-App](https://github.com/KingsleyHK0323/PokeTrack-App)** | Unofficial Pokémon GO community activity monitor (fan project) with a web frontend and native desktop shell. | `Python` `Rust` `TypeScript` `HTML` `CSS` |
 | **[Cities_Skylines_1_Modpack](https://github.com/KingsleyHK0323/Cities_Skylines_1_Modpack)** | Curated simulation modification suite and runtime patches for performance and gameplay enhancements. | `C#` `Harmony` |
 
 ## Tech Stack
