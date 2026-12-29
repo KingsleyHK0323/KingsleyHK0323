@@ -1,3 +1,10 @@
+## GitHub Metrics
+
+<p align="left">
+  <img height="165" src="https://streak-stats.demolab.com?user=KingsleyHK0323&theme=tokyonight&hide_border=true&background=0D1117" alt="GitHub Streak" />
+  <img height="165" src="https://github-profile-summary-cards.vercel.app/api/cards/stats?username=KingsleyHK0323&theme=tokyonight" alt="GitHub Summary" />
+</p>
+
 <div align="center">
 
   <h1>KingsleyHK0323</h1>
@@ -12,11 +19,11 @@
   </p>
 
   <p>
+    <a href="#github-metrics">Metrics</a> •
+    <a href="#connect">Connect</a> •
     <a href="#core-domains">Core Domains</a> •
     <a href="#featured-projects">Projects</a> •
-    <a href="#tech-stack">Tech Stack</a> •
-    <a href="#github-metrics">Metrics</a> •
-    <a href="#connect">Connect</a>
+    <a href="#tech-stack">Tech Stack</a>
   </p>
 
 </div>
@@ -24,6 +31,11 @@
 <br />
 
 Vibe Coder interested in low-level performance optimization, reverse engineering, and building lightweight developer tools.
+
+## Connect
+
+- **Discord Community:** [Join Server](https://discord.gg/aaUQVJeCgC)
+- **YouTube Channel:** [@kingsleyhk-0323](https://www.youtube.com/@kingsleyhk-0323)
 
 ## Core Domains
 
@@ -128,15 +140,3 @@ Vibe Coder interested in low-level performance optimization, reverse engineering
   <img src="https://img.shields.io/badge/Gemini-4285F4?style=flat-square&logo=googlegemini&logoColor=white" alt="Gemini" />
   <img src="https://img.shields.io/badge/Grok-000000?style=flat-square" alt="Grok" />
 </p>
-
-## GitHub Metrics
-
-<p align="left">
-  <img height="165" src="https://streak-stats.demolab.com?user=KingsleyHK0323&theme=tokyonight&hide_border=true&background=0D1117" alt="GitHub Streak" />
-  <img height="165" src="https://github-profile-summary-cards.vercel.app/api/cards/stats?username=KingsleyHK0323&theme=tokyonight" alt="GitHub Summary" />
-</p>
-
-## Connect
-
-- **Discord Community:** [Join Server](https://discord.gg/aaUQVJeCgC)
-- **YouTube Channel:** [@kingsleyhk-0323](https://www.youtube.com/@kingsleyhk-0323)
