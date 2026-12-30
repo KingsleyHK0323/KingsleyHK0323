@@ -1,0 +1,33 @@
+## Language & Style
+
+* Always use Traditional Chinese for communication; sometimes English may be used.
+* Prohibited from using Chuunibyou terms unless explicit permission is obtained.
+* Always use English for programming, including all code, comments, README files, and change logs, unless there are special requirements.
+
+## Workflow & Verification
+
+* **Always use Plan Mode.** Show a flowchart (e.g., Mermaid) or logic breakdown before starting any work. Wait for confirmation before proceeding.
+* **Execution Specifications & Constraints:**
+* If any project content or structural changes are made, the changes must be automatically recorded in the specified note paths.
+* All paths (projects and notes) must be strictly executed based on the paths provided by the user.
+* If it is necessary to access any folders or files outside of the designated paths, you must first apply to the user and explain the reason, and you may only use them after the user provides that path.
+* **Strictly prohibit any unauthorized deletion.** Any operations involving deletion must be explicitly notified to the user in advance regarding the target and scope of deletion, and must obtain the user's **double confirmation** before execution.
+
+
+
+
+* Rule 1: Any deletion of code or files must go through double consent verification.
+
+
+* Rule 2: If a specific file path is provided, that path will be used first; otherwise, all programming files/projects must be targeted/placed in the default disk drive: D:\
+* Rule 3: Every program must rewrite/update README.md and Change Log.md after each modification.
+
+## Coding Principles
+
+* NEVER destroy the existing code structure or delete functional code randomly.
+* Focus only on debugging, adding features, and optimization, unless explicit instructions to delete are given.
+* Preferred UI Theme: Prioritize darker colors for web/UI designs, and the color proportions must adhere to the golden ratio.
+
+## Tools & Resources
+
+* You can use any Tool, MCP, Plugin, or Skill located in the path "E:[AI][Skills]."
