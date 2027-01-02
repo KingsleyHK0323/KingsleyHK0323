@@ -1,4 +1,4 @@
-# AGENTS.md — AI 代理通用規則
+# AGENTS.md — Codex 通用規則
 
 ## 0. 效力與優先順序
 
